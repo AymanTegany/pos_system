@@ -19,7 +19,10 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(fontFamily: 'Cairo'),
+      theme: ThemeData(
+        scaffoldBackgroundColor: Colors.white,
+        fontFamily: 'Cairo',
+      ),
       scrollBehavior: MyCustomScrollBehavior(),
 
       /*    theme: ThemeData(textTheme: GoogleFonts.almaraiTextTheme()), */

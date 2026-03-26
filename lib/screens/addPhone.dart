@@ -135,424 +135,250 @@ class _AddphoneState extends State<Addphone> {
         body: SingleChildScrollView(
           child: Center(
             child: Container(
-              margin: EdgeInsets.all(20),
-              color: const Color.fromARGB(251, 245, 245, 245),
-              width: 600,
-              child: Padding(
-                padding: const EdgeInsets.all(12.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      "بيانات الهاتف",
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+              margin: const EdgeInsets.symmetric(vertical: 30, horizontal: 20),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: const Color.fromARGB(251, 245, 245, 245),
+                borderRadius: BorderRadius.circular(15),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.05),
+                    blurRadius: 10,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              width: 1000, // عرض أكبر ليناسب الشاشات العريضة
+              child: Column(
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // ================= العمود الأيمن: بيانات الهاتف والعطل =================
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _sectionTitle("بيانات الهاتف الصيانة"),
+                            const SizedBox(height: 15),
+
+                            // الماركة
+                            _buildRowWithAdd(
+                              child: DropdownSearch<String>(
+                                items: (filter, loadProps) => brands,
+                                selectedItem: selectedBrand,
+                                popupProps: const PopupProps.menu(
+                                  showSearchBox: true,
+                                ),
+                                decoratorProps: _dropdownDecoration(
+                                  'اختر الماركة',
+                                ),
+                                onChanged: (v) {
+                                  if (v != null) {
+                                    setState(() {
+                                      selectedBrand = v;
+                                      models = phonesRepo.modelsFor(v);
+                                      selectedModel = null;
+                                    });
+                                  }
+                                },
+                              ),
+                              onAdd: _addBrandDialog,
+                            ),
+                            const SizedBox(height: 15),
+
+                            // الموديل
+                            _buildRowWithAdd(
+                              child: DropdownSearch<String>(
+                                enabled: selectedBrand != null,
+                                items: (filter, loadProps) => models,
+                                selectedItem: selectedModel,
+                                popupProps: const PopupProps.menu(
+                                  showSearchBox: true,
+                                ),
+                                decoratorProps: _dropdownDecoration(
+                                  'اختر الموديل',
+                                ),
+                                onChanged: (v) =>
+                                    setState(() => selectedModel = v),
+                              ),
+                              onAdd: selectedBrand == null
+                                  ? null
+                                  : _addModelDialog,
+                            ),
+                            const SizedBox(height: 15),
+
+                            // العطل
+                            _buildRowWithAdd(
+                              child: DropdownSearch<String>(
+                                items: (filter, loadProps) => problems,
+                                selectedItem: selectedProblem,
+                                popupProps: const PopupProps.menu(
+                                  showSearchBox: true,
+                                ),
+                                decoratorProps: _dropdownDecoration(
+                                  'نوع العطل',
+                                ),
+                                onChanged: (v) =>
+                                    setState(() => selectedProblem = v),
+                              ),
+                              onAdd: _addProblemDialog,
+                            ),
+                            const SizedBox(height: 20),
+
+                            _sectionTitle("ملاحظات إضافية"),
+                            const SizedBox(height: 10),
+                            TextFormField(
+                              controller: notes,
+                              focusNode: notesFocus,
+                              maxLines: 4,
+                              decoration: inputDecoration(
+                                "اكتب حالة الجهاز أو ملاحظات الفحص...",
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
 
-                    // ================= شركة الهاتف =================
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownSearch<String>(
-                            // البيانات
-                            items: (filter, loadProps) => brands,
+                      const SizedBox(width: 40), // مسافة فاصلة بين العمودين
+                      // ================= العمود الأيسر: العميل والماليات =================
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _sectionTitle("بيانات العميل والدفع"),
+                            const SizedBox(height: 15),
 
-                            // القيمة المختارة
-                            selectedItem: selectedBrand,
+                            // اختيار العميل
+                            _buildRowWithAdd(
+                              child: DropdownSearch<String>(
+                                items: (filter, loadProps) => customers
+                                    .map((c) => c['name'].toString())
+                                    .toList(),
+                                selectedItem: selectedCustomer?['name'],
+                                popupProps: const PopupProps.menu(
+                                  showSearchBox: true,
+                                ),
+                                decoratorProps: _dropdownDecoration(
+                                  'اختر العميل المسجل',
+                                ),
+                                onChanged: (selected) {
+                                  final result = customers
+                                      .where((c) => c['name'] == selected)
+                                      .toList();
+                                  if (result.isNotEmpty) {
+                                    final customer = result.first;
+                                    setState(() {
+                                      selectedCustomer = customer;
+                                      customerId = customer['id'];
+                                      person.text = customer['name'];
+                                      ownerPhone.text = customer['phone']
+                                          .toString();
+                                    });
+                                    FocusScope.of(
+                                      context,
+                                    ).requestFocus(priceFocus);
+                                  }
+                                },
+                              ),
+                              onAdd: _addCustomerDialog,
+                            ),
+                            const SizedBox(height: 15),
 
-                            // إعدادات البحث
-                            popupProps: PopupProps.menu(
-                              showSearchBox: true,
-                              searchFieldProps: TextFieldProps(
-                                decoration: InputDecoration(
-                                  hintText: "ابحث عن الماركة",
-                                  border: OutlineInputBorder(),
+                            TextFormField(
+                              readOnly: selectedCustomer != null,
+                              controller: ownerPhone,
+                              focusNode: ownerPhoneFocus,
+                              keyboardType: TextInputType.phone,
+                              decoration: inputDecoration("رقم هاتف العميل"),
+                            ),
+                            const SizedBox(height: 25),
+
+                            // مبالغ الصيانة
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: price,
+                                    focusNode: priceFocus,
+                                    keyboardType: TextInputType.number,
+                                    decoration: inputDecoration(
+                                      "إجمالي التكلفة",
+                                    ),
+                                    onChanged: (_) => calculateRemaining(),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: deposit,
+                                    focusNode: depositFocus,
+                                    keyboardType: TextInputType.number,
+                                    decoration: inputDecoration(
+                                      "العربون المدفوع",
+                                    ),
+                                    onChanged: (_) => calculateRemaining(),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 15),
+
+                            // عرض المتبقي بشكل بارز
+                            _buildRemainingCard(),
+
+                            const SizedBox(height: 20),
+                            _sectionTitle("موعد التسليم المتوقع"),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                _dateChip("غدًا", 1),
+                                _dateChip("بعد غد", 2),
+                                _dateChip("3 أيام", 3),
+                                _dateChip("أسبوع", 7),
+                              ],
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 10),
+                              child: Text(
+                                "التسليم: ${expectedDate ?? "غير محدد"}",
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.blueGrey,
                                 ),
                               ),
                             ),
-
-                            // تصميم الحقل
-                            decoratorProps: DropDownDecoratorProps(
-                              decoration: InputDecoration(
-                                labelText: 'اختر الماركة',
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-
-                            onChanged: (v) {
-                              if (v != null) {
-                                setState(() {
-                                  selectedBrand = v;
-                                  models = phonesRepo.modelsFor(v);
-                                  selectedModel = null;
-                                });
-                              }
-                            },
-                          ),
+                          ],
                         ),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.add_circle,
-                            color: Colors.green,
-                          ),
-                          onPressed: _addBrandDialog,
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 12),
-                    //الموديل
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownSearch<String>(
-                            // القائمة تفتح فقط إذا تم اختيار براند
-                            enabled: selectedBrand != null,
-
-                            // البيانات
-                            items: (filter, loadProps) => models,
-
-                            // القيمة المختارة
-                            selectedItem: selectedModel,
-
-                            // إعدادات البحث والظهور
-                            popupProps: PopupProps.menu(
-                              showSearchBox: true,
-                              searchFieldProps: TextFieldProps(
-                                decoration: InputDecoration(
-                                  hintText: "ابحث عن الموديل...",
-                                  border: OutlineInputBorder(),
-                                ),
-                              ),
-                            ),
-
-                            // تصميم الحقل
-                            decoratorProps: DropDownDecoratorProps(
-                              decoration: InputDecoration(
-                                labelText: 'اختر الموديل',
-                                border: OutlineInputBorder(),
-                                // إذا لم يتم اختيار براند، يظهر الحقل بشكل باهت (Disabled)
-                                fillColor: selectedBrand == null
-                                    ? Colors.grey[200]
-                                    : Colors.transparent,
-                                filled: true,
-                              ),
-                            ),
-
-                            onChanged: (v) {
-                              setState(() {
-                                selectedModel = v;
-                              });
-                            },
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.add_circle,
-                            color: Colors.green,
-                          ),
-                          // الزر لا يعمل إلا إذا تم اختيار براند
-                          onPressed: selectedBrand == null
-                              ? null
-                              : _addModelDialog,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    // ================= نوع العطل =================
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownSearch<String>(
-                            // البيانات
-                            items: (filter, loadProps) => problems,
-
-                            // القيمة المختارة
-                            selectedItem: selectedProblem,
-
-                            // الإعدادات (تفعيل البحث)
-                            popupProps: PopupProps.menu(
-                              showSearchBox: true, // هنا يظهر مربع البحث
-                              searchFieldProps: TextFieldProps(
-                                decoration: InputDecoration(
-                                  hintText: "ابحث عن العطل...",
-                                  border: OutlineInputBorder(),
-                                ),
-                              ),
-                              // لجعل القائمة تظهر بشكل جميل ومناسب للعربي
-                              menuProps: MenuProps(elevation: 10),
-                            ),
-
-                            // تصميم الحقل نفسه
-                            decoratorProps: DropDownDecoratorProps(
-                              decoration: InputDecoration(
-                                labelText: 'اختر العطل',
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-
-                            onChanged: (v) {
-                              setState(() {
-                                selectedProblem = v;
-                              });
-                            },
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.add_circle,
-                            color: Colors.green,
-                          ),
-                          onPressed: _addProblemDialog,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-
-                    const Text(
-                      "بيانات العميل",
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
                       ),
-                    ),
-                    const SizedBox(height: 10),
+                    ],
+                  ),
 
-                    // حقل البحث مع الإكمال التلقائي
-                    RawAutocomplete<String>(
-                      textEditingController: person,
-                      focusNode: personFocusNode,
+                  const SizedBox(height: 40),
+                  const Divider(),
+                  const SizedBox(height: 10),
 
-                      // فلترة العملاء أثناء الكتابة
-                      optionsBuilder: (value) {
-                        if (value.text.isEmpty) {
-                          return const Iterable<String>.empty();
-                        }
-                        return customers
-                            .map((c) => c['name'].toString())
-                            .where(
-                              (name) => name.toLowerCase().contains(
-                                value.text.toLowerCase(),
-                              ),
-                            );
-                      },
-
-                      // شكل حقل الإدخال
-                      fieldViewBuilder:
-                          (context, controller, focusNode, onSubmit) {
-                            return TextField(
-                              controller: controller,
-                              focusNode: focusNode,
-                              decoration: const InputDecoration(
-                                hintText: "العميل",
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                            );
-                          },
-
-                      // شكل قائمة النتائج
-                      optionsViewBuilder: (context, onSelected, options) {
-                        return Material(
-                          elevation: 4,
-                          child: SizedBox(
-                            height: 200,
-                            child: ListView.builder(
-                              padding: EdgeInsets.zero,
-                              itemCount: options.length,
-                              itemBuilder: (context, index) {
-                                final option = options.elementAt(index);
-                                return ListTile(
-                                  title: Text(option),
-                                  onTap: () => onSelected(option),
-                                );
-                              },
-                            ),
-                          ),
-                        );
-                      },
-
-                      // عند اختيار عميل
-                      onSelected: (selected) {
-                        final customer = customers.firstWhere(
-                          (c) => c['name'] == selected,
-                          orElse: () => null,
-                        );
-
-                        if (customer != null) {
-                          selectedCustomer = customer;
-                          customerId = customer['id'];
-
-                          person.text = customer['name'];
-                          owner.text = customer['name'];
-                          ownerPhone.text = customer['phone'].toString();
-
-                          FocusScope.of(context).requestFocus(priceFocus);
-                        }
-
-                        setState(() {});
-                      },
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    TextFormField(
-                      readOnly: selectedCustomer != null,
-                      controller: ownerPhone,
-                      focusNode: ownerPhoneFocus,
-                      keyboardType: TextInputType.phone,
-                      textInputAction: TextInputAction.next,
-                      decoration: inputDecoration("رقم الهاتف"),
-                      onFieldSubmitted: (_) {
-                        FocusScope.of(context).requestFocus(priceFocus);
-                      },
-                    ),
-
-                    const SizedBox(height: 20),
-                    // ================= التواريخ =================
-                    const Text(
-                      "تاريخ التسليم المتوقع",
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+                  // ================= أزرار التحكم في الأسفل =================
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _buildActionButton(
+                        label: "حفظ وطباعة الفاتورة",
+                        icon: Icons.print,
+                        color: AppColors.accent,
+                        onPressed: () => _save(true),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-
-                    Wrap(
-                      spacing: 10,
-                      children: [
-                        _dateChip("غدًا", 1),
-                        _dateChip("بعد غد", 2),
-                        _dateChip("بعد 3 أيام", 3),
-                        _dateChip("بعد أسبوع", 7),
-                        ActionChip(
-                          label: const Text("غير محدد"),
-                          onPressed: () {
-                            setState(() => expectedDate = null);
-                          },
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text("موعد الاستلام: $nowtime"),
-                        Text(
-                          "موعد التسليم: ${expectedDate ?? "غير محدد"}",
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    TextFormField(
-                      controller: price,
-                      focusNode: priceFocus,
-                      keyboardType: TextInputType.number,
-                      decoration: inputDecoration("التكلفة"),
-                      onChanged: (_) => calculateRemaining(),
-                      onFieldSubmitted: (_) {
-                        FocusScope.of(context).requestFocus(depositFocus);
-                      },
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    TextFormField(
-                      controller: deposit,
-                      focusNode: depositFocus,
-                      keyboardType: TextInputType.number,
-                      decoration: inputDecoration("العربون"),
-                      onChanged: (_) => calculateRemaining(),
-                      onFieldSubmitted: (_) {
-                        FocusScope.of(context).requestFocus(notesFocus);
-                      },
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.accent),
+                      const SizedBox(width: 20),
+                      _buildActionButton(
+                        label: "حفظ البيانات فقط",
+                        icon: Icons.save,
+                        color: Colors.blueGrey,
+                        onPressed: () => _save(false),
                       ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            remaining.toStringAsFixed(2),
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: remaining == 0 ? Colors.green : Colors.red,
-                            ),
-                          ),
-                          const Text(
-                            "المتبقي",
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    TextFormField(
-                      controller: notes,
-                      focusNode: notesFocus,
-                      maxLines: 3,
-                      decoration: inputDecoration("ملاحظات"),
-                    ),
-
-                    const SizedBox(height: 25),
-
-                    // ================= حفظ =================
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.accent,
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 14,
-                              horizontal: 20,
-                            ),
-                          ),
-                          onPressed: () => _save(true),
-                          child: const Text(
-                            "حفظ وطباعة",
-                            style: TextStyle(fontSize: 18),
-                          ),
-                        ),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.accent,
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 14,
-                              horizontal: 15,
-                            ),
-                          ),
-                          onPressed: () => _save(false),
-                          child: const Text(
-                            "حفظ فقط",
-                            style: TextStyle(fontSize: 18),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
@@ -750,6 +576,78 @@ class _AddphoneState extends State<Addphone> {
     );
   }
 
+  void _addCustomerDialog() {
+    final nameController = TextEditingController();
+    final phoneController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('إضافة عميل'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              decoration: const InputDecoration(
+                hintText: 'اسم العميل',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: phoneController,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                hintText: 'رقم الهاتف',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            child: const Text('إضافة'),
+            onPressed: () async {
+              final name = nameController.text.trim();
+              final phone = phoneController.text.trim();
+
+              if (name.isEmpty || phone.isEmpty) return;
+
+              // حفظ في قاعدة البيانات
+              int id = await Sqldb().insert("customers", {
+                "name": name,
+                "phone": phone,
+                "rest": 0.0,
+              });
+
+              // تحديث القائمة + اختيار العميل الجديد مباشرة
+              setState(() {
+                final newCustomer = {"id": id, "name": name, "phone": phone};
+
+                customers.add(newCustomer);
+                selectedCustomer = newCustomer;
+                customerId = id;
+
+                person.text = name;
+                owner.text = name;
+                ownerPhone.text = phone;
+              });
+
+              Navigator.pop(context);
+
+              FocusScope.of(context).requestFocus(priceFocus);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   void _addModelDialog() {
     final c = TextEditingController();
 
@@ -821,6 +719,91 @@ class _AddphoneState extends State<Addphone> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _sectionTitle(String title) {
+    return Text(
+      title,
+      style: const TextStyle(
+        fontSize: 18,
+        fontWeight: FontWeight.bold,
+        color: AppColors.accent,
+      ),
+    );
+  }
+
+  Widget _buildRowWithAdd({required Widget child, VoidCallback? onAdd}) {
+    return Row(
+      children: [
+        Expanded(child: child),
+        IconButton(
+          icon: const Icon(Icons.add_circle, color: Colors.green, size: 30),
+          onPressed: onAdd,
+        ),
+      ],
+    );
+  }
+
+  DropDownDecoratorProps _dropdownDecoration(String label) {
+    return DropDownDecoratorProps(
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      ),
+    );
+  }
+
+  Widget _buildRemainingCard() {
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: remaining == 0
+            ? Colors.green.withOpacity(0.1)
+            : Colors.red.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: remaining == 0 ? Colors.green : Colors.red),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const Text(
+            "المبلغ المتبقي تحصيله:",
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          Text(
+            "${remaining.toStringAsFixed(2)} ج.م",
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+              color: remaining == 0 ? Colors.green : Colors.red,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionButton({
+    required String label,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onPressed,
+  }) {
+    return ElevatedButton.icon(
+      icon: Icon(icon, size: 24),
+      label: Text(
+        label,
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      ),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: color,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 40),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      onPressed: onPressed,
     );
   }
 

@@ -27,7 +27,7 @@ class Sqldb {
 
     return await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -140,7 +140,9 @@ CREATE TABLE spare_parts_shortage (
   part TEXT,
   notes TEXT,
   status TEXT,
-  date TEXT
+  date TEXT,
+  quantity INTEGER DEFAULT 0,
+  location TEXT
 );
     ''');
     batch.execute('''
@@ -175,8 +177,15 @@ CREATE TABLE settings (
 
   // ================= UPGRADE =================
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    print("Database Upgraded from $oldVersion to $newVersion");
-    // هنا تضيف تعديلات مستقبلية فقط
+    if (oldVersion < 2) {
+      await db.execute(
+        "ALTER TABLE spare_parts_shortage ADD COLUMN quantity INTEGER DEFAULT 0",
+      );
+      await db.execute(
+        "ALTER TABLE spare_parts_shortage ADD COLUMN location TEXT",
+      );
+      print("Database Upgraded from $oldVersion to $newVersion");
+    }
   }
 
   // ================= CRUD =================

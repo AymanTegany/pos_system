@@ -56,6 +56,7 @@ class _CustomersState extends State<Customers> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.white,
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
           showModalBottomSheet(

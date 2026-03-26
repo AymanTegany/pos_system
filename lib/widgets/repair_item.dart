@@ -1,8 +1,8 @@
-import 'dart:developer';
-
+import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
+import 'package:pos_system/data/phones_repository.dart';
 import 'package:pos_system/helper.dart';
-import 'package:pos_system/screens/home.dart';
+import 'package:pos_system/services/printReceipt.dart';
 import 'package:pos_system/sqldb.dart';
 
 class FixPage extends StatefulWidget {
@@ -59,21 +59,82 @@ class _FixPageState extends State<FixPage> {
     return list;
   }
 
+  // إحصائيات احترافية
+  double get totalRemainingMoney {
+    return filteredMalfunctions.fold(
+      0,
+      (sum, item) => sum + (double.tryParse(item['remaining'].toString()) ?? 0),
+    );
+  }
+
+  int get pendingDevicesCount {
+    return malfunctions.where((item) => item['status'] != "تم التسليم").length;
+  }
+
+  Future<void> _reprint(Map item) async {
+    final terms = await Sqldb().getReceiptTerms();
+    await ReceiptPrinter.printMaintenanceReceipt(
+      orderId: item['id'],
+      selectedBrand: item['selectedBrand'],
+      selectedModel: item['selectedModel'],
+      selectedProblem: item['selectedProblem'],
+      owner: item['owner'],
+      ownerPhone: item['ownerPhone'],
+      nowtime: item['receiveDate'],
+      expectedDate: item['expectedDate'] ?? "غير محدد",
+      price: double.tryParse(item['price'].toString()) ?? 0,
+      deposit: double.tryParse(item['deposit'].toString()) ?? 0,
+      remaining: double.tryParse(item['remaining'].toString()) ?? 0,
+      notes: item['notes'] ?? "-",
+      terms: terms,
+    );
+  }
+
   Future<void> deleteRepairItem(int id) async {
     bool confirm =
         await showDialog(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text("تأكيد الحذف"),
-            content: const Text("هل أنت متأكد من حذف هذا الجهاز نهائياً؟"),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: const Icon(
+              Icons.warning_amber_rounded,
+              size: 50,
+              color: Colors.red,
+            ),
+            content: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  "تأكيد الحذف",
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                ),
+                SizedBox(height: 10),
+                Text(
+                  "هل أنت متأكد من حذف هذا الجهاز نهائياً؟",
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+            actionsAlignment: MainAxisAlignment.center,
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
                 child: const Text("إلغاء"),
               ),
-              TextButton(
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text("حذف", style: TextStyle(color: Colors.red)),
+                child: const Text(
+                  "حذف الجهاز",
+                  style: TextStyle(color: Colors.white),
+                ),
               ),
             ],
           ),
@@ -107,62 +168,127 @@ class _FixPageState extends State<FixPage> {
               ? const Center(child: Text("لا توجد أعطال مسجلة"))
               : Column(
                   children: [
-                    // ===== البحث =====
-                    Container(
+                    // ===== Search & Filter Section =====
+                    SizedBox(
                       width: 400,
-                      child: Container(
-                        width: 400,
-                        child: Column(
-                          children: [
-                            TextField(
-                              decoration: InputDecoration(
-                                hintText:
-                                    "بحث في الاعطال برقم الفاتوره او الهاتف او الاسم",
-                                prefixIcon: const Icon(Icons.search),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
+                      child: Column(
+                        children: [
+                          TextField(
+                            decoration: InputDecoration(
+                              hintText:
+                                  "بحث في الاعطال برقم الفاتوره او الهاتف او الاسم",
+                              prefixIcon: const Icon(Icons.search),
+                              filled: true,
+                              fillColor: Colors.grey.shade50,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(15),
                               ),
-                              onChanged: (value) {
-                                setState(() {
-                                  searchText = value.trim();
-                                });
-                              },
                             ),
-
-                            const SizedBox(height: 10),
-
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                _filterButton("الكل"),
-                                SizedBox(width: 8),
-                                _filterButton("قيد الصيانة"),
-                                SizedBox(width: 8),
-                                _filterButton("تم التسليم"),
-                              ],
-                            ),
-                          ],
-                        ),
+                            onChanged: (value) {
+                              setState(() {
+                                searchText = value.trim();
+                              });
+                            },
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              _filterButton("الكل"),
+                              const SizedBox(width: 8),
+                              _filterButton("قيد الصيانة"),
+                              const SizedBox(width: 8),
+                              _filterButton("تم التسليم"),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
 
                     const SizedBox(height: 15),
 
-                    // ===== الجريد =====
+                    // ===== الجدول =====
                     Expanded(
-                      child: GridView.builder(
-                        gridDelegate:
-                            const SliverGridDelegateWithMaxCrossAxisExtent(
-                              maxCrossAxisExtent: 260,
-                              crossAxisSpacing: 15,
-                              mainAxisSpacing: 10,
-                              childAspectRatio: 0.5,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.vertical,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Table(
+                            border: TableBorder.all(
+                              color: Colors.grey.shade300,
                             ),
-                        itemCount: filteredMalfunctions.length,
-                        itemBuilder: (context, index) {
-                          return buildRepairItem(filteredMalfunctions[index]);
-                        },
+                            // تم تقليص العروض لجعلها متناسبة مع الشاشة (Responsive)
+                            columnWidths: const {
+                              0: FixedColumnWidth(70), // كود
+                              1: FixedColumnWidth(160), // العميل
+                              2: FixedColumnWidth(120), // الهاتف
+                              3: FixedColumnWidth(200), // الجهاز
+                              4: FixedColumnWidth(180), // العطل
+                              5: FixedColumnWidth(110), // استلام
+                              6: FixedColumnWidth(110), // تسليم
+                              7: FixedColumnWidth(80), // تكلفة
+                              8: FixedColumnWidth(80), // متبقي
+                              9: FixedColumnWidth(260), // زيادة العرض لاستيعاب الأزرار الأربعة
+                            },
+                            defaultVerticalAlignment:
+                                TableCellVerticalAlignment.middle,
+                            children: [
+                              // --- الهيدر ---
+                              TableRow(
+                                decoration: BoxDecoration(
+                                  color: AppColors.accent,
+                                ),
+                                children: [
+                                  _headerCell("كود"),
+                                  _headerCell("العميل"),
+                                  _headerCell("الهاتف"),
+                                  _headerCell("الجهاز"),
+                                  _headerCell("العطل"),
+                                  _headerCell("الاستلام"),
+                                  _headerCell("التسليم"),
+                                  _headerCell("التكلفة"),
+                                  _headerCell("المتبقي"),
+                                  _headerCell("الإجراء"),
+                                ],
+                              ),
+                              // --- البيانات ---
+                              ...filteredMalfunctions.asMap().entries.map((
+                                entry,
+                              ) {
+                                return _buildTableRow(entry.value, entry.key);
+                              }).toList(),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // ===== شريط الإحصائيات الصغير تحت =====
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 8,
+                        horizontal: 20,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.grey.shade200),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _smallStatItem(
+                            "أجهزة قيد الصيانة:",
+                            "$pendingDevicesCount",
+                            Colors.orange,
+                          ),
+                          _smallStatItem(
+                            "إجمالي المبالغ المتبقية:",
+                            "${totalRemainingMoney.toStringAsFixed(2)} ج.م",
+                            Colors.red,
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -172,191 +298,429 @@ class _FixPageState extends State<FixPage> {
     );
   }
 
-  // ======================================================
-  // ================== Repair Item Card ==================
-  // ======================================================
-
-  Widget buildRepairItem(Map item) {
-    Widget infoText(String icon, String title, dynamic value) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: Text(
-          "$icon  $title: $value",
-          textAlign: TextAlign.right,
-          style: const TextStyle(
-            color: Colors.black87,
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
+  Widget _smallStatItem(String label, String value, Color color) {
+    return Row(
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w900,
+            color: color,
           ),
         ),
-      );
-    }
+      ],
+    );
+  }
 
-    return InkWell(
-      onLongPress: () {
-        deleteRepairItem(item['id']);
-      },
-      child: Card(
-        color: Colors.grey.shade300,
-        elevation: 7,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      "${item['status']}",
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: item['status'] == "تم التسليم"
-                            ? Colors.green
-                            : Colors.orange,
-                      ),
-                    ),
+  Widget _headerCell(String title) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+      child: Text(
+        title,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontWeight: FontWeight.bold,
+          fontSize: 15, // تقليل حجم الخط قليلاً ليتناسب مع الحجم الجديد
+          color: Colors.white, // النص أبيض ليظهر بوضوح فوق لون الهيدر
+        ),
+      ),
+    );
+  }
 
-                    Text(
-                      "Code: R${item['id']}",
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black38,
-                      ),
-                    ),
-                  ],
+  TableRow _buildTableRow(Map item, int index) {
+    final bool isDelivered = item['status'] == "تم التسليم";
+    // تلوين الصفوف بشكل تبادلي (Zebra Stripes) لجعل الجدول مكتملاً بصرياً
+    final Color rowColor = isDelivered
+        ? Colors.green.withOpacity(0.05)
+        : (index % 2 == 0
+              ? Colors.white
+              : Colors.grey.shade100.withOpacity(0.3));
+
+    return TableRow(
+      decoration: BoxDecoration(color: rowColor),
+      children: [
+        _dataCell("R${item['id']}"),
+        _dataCell("${item['owner']}"),
+        _dataCell("${item['ownerPhone']}"),
+        _dataCell("${item['selectedBrand']} ${item['selectedModel']}"),
+        _dataCell("${item['selectedProblem']}"),
+        _dataCell("${item['receiveDate']}"),
+        _dataCell("${item['expectedDate']}"),
+        _dataCell("${item['price'] ?? 0}"),
+        _dataCell(
+          "${item['remaining']}",
+          color: (double.tryParse(item['remaining'].toString()) ?? 0) > 0
+              ? Colors.red
+              : Colors.green,
+        ),
+        // خلية الإجراء (الزر)
+        Padding(
+          padding: const EdgeInsets.all(4.0),
+          child: Row(
+            mainAxisSize: MainAxisSize.min, // لضمان عدم تمدد الصف بشكل يسبب خطأ
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.print, color: Colors.grey, size: 22),
+                onPressed: () => _reprint(item),
+                tooltip: "إعادة طباعة",
+              ),
+              IconButton(
+                icon: Icon(
+                  Icons.edit,
+                  color: isDelivered ? Colors.grey : Colors.blue,
+                  size: 22,
                 ),
+                onPressed: isDelivered ? null : () => _showEditDialog(item),
+                tooltip: "تعديل البيانات",
+              ),
+              IconButton(
+                icon: const Icon(Icons.delete, color: Colors.red, size: 22),
+                onPressed: () => deleteRepairItem(item['id']),
+                tooltip: "حذف الجهاز",
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isDelivered ? Colors.green : Colors.orange,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 10,
+                    horizontal: 12,
+                  ),
+                  minimumSize: const Size(0, 40),
+                ),
+                onPressed: isDelivered ? null : () => _deliverItem(item),
+                child: Text(
+                  isDelivered ? "تم التسليم" : "تسليم الآن",
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 
-                SizedBox(height: 10),
-                Center(
-                  child: Text(
-                    "${item['selectedBrand']} - ${item['selectedModel']}",
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 25,
-                      fontWeight: FontWeight.bold,
-                    ),
+  Widget _dataCell(String text, {Color? color, VoidCallback? onLongPress}) {
+    return InkWell(
+      onLongPress: onLongPress,
+      child: Padding(
+        padding: const EdgeInsets.all(8.0),
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: text == "تم التسليم" || text == "قيد الصيانة"
+              ? TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: text == "تم التسليم" ? Colors.green : Colors.orange,
+                )
+              : TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: color ?? Colors.black87,
+                ),
+        ),
+      ),
+    );
+  }
+
+  // دالة التسليم المنفصلة
+  Future<void> _deliverItem(Map item) async {
+    final double remainingVal =
+        double.tryParse(item['remaining']?.toString() ?? '0') ?? 0;
+
+    final String? deliveryType = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Icon(
+          Icons.delivery_dining_outlined,
+          size: 50,
+          color: AppColors.accent,
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              "تأكيد عملية التسليم",
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+            ),
+            const SizedBox(height: 15),
+            Text(
+              "الجهاز: ${item['selectedBrand']} ${item['selectedModel']}",
+              textAlign: TextAlign.center,
+            ),
+            Text(
+              "المبلغ المستحق: $remainingVal ج.م",
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              "اختر نوع التسليم المطلوب:",
+              style: TextStyle(fontSize: 13, color: Colors.grey),
+            ),
+          ],
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          Column(
+            children: [
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.green,
+                  minimumSize: const Size(double.infinity, 45),
+                ),
+                onPressed: () => Navigator.pop(context, "with_collection"),
+                child: const Text(
+                  "تسليم مع التحصيل (نقدي)",
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+              const SizedBox(height: 10),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.orange,
+                  minimumSize: const Size(double.infinity, 45),
+                ),
+                onPressed: () => Navigator.pop(context, "without_collection"),
+                child: const Text(
+                  "تسليم بدون تحصيل (آجل)",
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("إلغاء"),
+          ),
+        ],
+      ),
+    );
+
+    if (deliveryType != null) {
+      // إذا تم اختيار "مع التحصيل"، نسجل حركة سداد في حساب العميل
+      if (deliveryType == "with_collection" &&
+          remainingVal > 0 &&
+          item['customer_id'] != null) {
+        await Sqldb().addTransaction(
+          customerId: item['customer_id'],
+          actionType: "سداد صيانة (نقدي)",
+          amount: -remainingVal,
+          notes:
+              "تحصيل متبقي صيانة ${item['selectedBrand']} ${item['selectedModel']} - فاتورة R${item['id']}",
+        );
+      }
+
+      await Sqldb().update(
+        "fix_phone",
+        {"status": "تم التسليم", "expectedDate": nowtime, "remaining": 0.0},
+        where: "id = ?",
+        whereArgs: [item['id']],
+      );
+
+      await readData();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("تم التسليم وتحديث حساب العميل بنجاح")),
+        );
+      }
+    }
+  }
+
+  // نافذة التعديل
+  void _showEditDialog(Map item) async {
+    final PhonesRepository phonesRepo = PhonesRepository();
+    await phonesRepo.load();
+
+    final nameController = TextEditingController(text: item['owner']);
+    final phoneController = TextEditingController(text: item['ownerPhone']);
+    final priceController = TextEditingController(
+      text: item['price'].toString(),
+    );
+    final depositController = TextEditingController(
+      text: item['deposit'].toString(),
+    );
+    final notesController = TextEditingController(text: item['notes'] ?? "");
+
+    String? editBrand = item['selectedBrand'];
+    String? editModel = item['selectedModel'];
+    String? editProblem = item['selectedProblem'];
+    List<String> currentModels = phonesRepo.modelsFor(editBrand ?? "");
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return AlertDialog(
+              title: const Text(
+                "تعديل بيانات الصيانة",
+                textAlign: TextAlign.center,
+              ),
+              content: SizedBox(
+                width: 500,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        controller: nameController,
+                        decoration: const InputDecoration(
+                          labelText: "اسم العميل",
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: phoneController,
+                        decoration: const InputDecoration(
+                          labelText: "رقم الهاتف",
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      DropdownSearch<String>(
+                        items: (f, p) => phonesRepo.brands,
+                        selectedItem: editBrand,
+                        decoratorProps: const DropDownDecoratorProps(
+                          decoration: InputDecoration(
+                            labelText: "الماركة",
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        onChanged: (v) {
+                          setModalState(() {
+                            editBrand = v;
+                            editModel = null;
+                            currentModels = phonesRepo.modelsFor(v ?? "");
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      DropdownSearch<String>(
+                        items: (f, p) => currentModels,
+                        selectedItem: editModel,
+                        enabled: editBrand != null,
+                        decoratorProps: const DropDownDecoratorProps(
+                          decoration: InputDecoration(
+                            labelText: "الموديل",
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        onChanged: (v) => setModalState(() => editModel = v),
+                      ),
+                      const SizedBox(height: 10),
+                      DropdownSearch<String>(
+                        items: (f, p) => phonesRepo.problems,
+                        selectedItem: editProblem,
+                        decoratorProps: const DropDownDecoratorProps(
+                          decoration: InputDecoration(
+                            labelText: "العطل",
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        onChanged: (v) => setModalState(() => editProblem = v),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: priceController,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: "التكلفة الكلية",
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: depositController,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: "العربون",
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: notesController,
+                        maxLines: 2,
+                        decoration: const InputDecoration(
+                          labelText: "ملاحظات",
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text("إلغاء"),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.accent,
+                  ),
+                  onPressed: () async {
+                    final double newPrice =
+                        double.tryParse(priceController.text) ?? 0;
+                    final double newDeposit =
+                        double.tryParse(depositController.text) ?? 0;
+                    final double newRemaining = newPrice - newDeposit;
 
-                const SizedBox(height: 6),
+                    // تحديث قاعدة البيانات
+                    await Sqldb().update(
+                      "fix_phone",
+                      {
+                        "owner": nameController.text,
+                        "ownerPhone": phoneController.text,
+                        "selectedBrand": editBrand,
+                        "selectedModel": editModel,
+                        "selectedProblem": editProblem,
+                        "price": newPrice,
+                        "deposit": newDeposit,
+                        "remaining": newRemaining,
+                        "notes": notesController.text,
+                      },
+                      where: "id = ?",
+                      whereArgs: [item['id']],
+                    );
 
-                infoText("", "العطل", item['selectedProblem']),
-                infoText("", "العميل", item['owner']),
-                infoText("📞", "الهاتف", item['ownerPhone']),
-                infoText("  ", "الاستلام", item['receiveDate']),
-                infoText("⏳", "التسليم", item['expectedDate']),
-                infoText("  ", "التكلفة", item['price']),
-                infoText("  ", "العربون", item['deposit']),
-                infoText("💰", "المتبقي", item['remaining']),
+                    // إذا كان هناك حساب مرتب بالعميل، يفضل تحديثه يدوياً أو تنبيه المستخدم
+                    // هنا سنكتفي بتحديث بيانات الفاتورة فقط لضمان البساطة
 
-                if (item['notes'] != null &&
-                    item['notes'].toString().isNotEmpty)
-                  infoText("📝", "ملاحظات", item['notes']),
-                SizedBox(height: 15),
-                Center(
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: item['status'] == "تم التسليم"
-                          ? Colors.green
-                          : const Color.fromARGB(136, 255, 153, 0),
-                    ),
-                    onPressed: () async {
-                      if (item['status'] != "تم التسليم") {
-                        final confirm = await showDialog<bool>(
-                          context: context,
-                          builder: (context) => AlertDialog(
-                            title: const Text("تأكيد العملية"),
-                            content: Text(
-                              "هل تريد تسليم الجهاز وتحصيل مبلغ ${item['remaining']} ج.م؟",
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(context, false),
-                                child: const Text("إلغاء"),
-                              ),
-                              TextButton(
-                                onPressed: () => Navigator.pop(context, true),
-                                child: const Text(
-                                  "تأكيد وتسليم",
-                                  style: TextStyle(color: Colors.blue),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-
-                        if (confirm == true) {
-                          // 1. إذا كان هناك مبلق متبقي، نسجله في كشف الحساب ونخصمه من مديونية العميل
-                          if (double.parse(item['remaining'].toString()) > 0 &&
-                              item['customer_id'] != null) {
-                            await Sqldb().addTransaction(
-                              customerId: item['customer_id'],
-                              actionType: "تسليم جهاز صيانة",
-                              // نرسل القيمة بالسالب لأنها "سداد" (نقص من المديونية)
-                              amount:
-                                  -(double.tryParse(
-                                        item['remaining'].toString(),
-                                      ) ??
-                                      0),
-                              notes:
-                                  "تسليم ${item['selectedBrand']} ${item['selectedModel']} - فاتورة R${item['id']}",
-                            );
-                          }
-
-                          // 2. تحديث حالة الفاتورة نفسها في جدول الصيانة
-                          await Sqldb().update(
-                            "fix_phone",
-                            {
-                              "status": "تم التسليم",
-                              "expectedDate": nowtime,
-                              "remaining": 0,
-                            },
-                            where: "id = ?",
-                            whereArgs: [item['id']],
-                          );
-
-                          // 3. تحديث الواجهة
-                          await readData();
-
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  "تم التسليم وتحديث حساب العميل بنجاح",
-                                ),
-                              ),
-                            );
-                          }
-                        }
-                      }
-                    },
-                    child: item['status'] == "تم التسليم"
-                        ? Text(
-                            "تم التسليم يوم ${item['expectedDate']} ",
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Text(
-                            "تسليم الان",
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
+                    Navigator.pop(context);
+                    readData();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text("تم تحديث البيانات بنجاح")),
+                    );
+                  },
+                  child: const Text(
+                    "حفظ التعديلات",
+                    style: TextStyle(color: Colors.white),
                   ),
                 ),
               ],
-            ),
-          ),
-        ),
-      ),
+            );
+          },
+        );
+      },
     );
   }
 
