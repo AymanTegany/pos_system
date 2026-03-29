@@ -2,7 +2,9 @@ import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
 import 'package:pos_system/data/phones_repository.dart';
 import 'package:pos_system/helper.dart';
-import 'package:pos_system/services/printReceipt.dart';
+import 'package:pos_system/print/printReceipt.dart';
+import 'package:pos_system/print/settings_manager.dart';
+
 import 'package:pos_system/sqldb.dart';
 
 class FixPage extends StatefulWidget {
@@ -71,8 +73,7 @@ class _FixPageState extends State<FixPage> {
     return malfunctions.where((item) => item['status'] != "تم التسليم").length;
   }
 
-  Future<void> _reprint(Map item) async {
-    final terms = await Sqldb().getReceiptTerms();
+  Future<void> _reprint(BuildContext context, Map item) async {
     await ReceiptPrinter.printMaintenanceReceipt(
       orderId: item['id'],
       selectedBrand: item['selectedBrand'],
@@ -86,7 +87,7 @@ class _FixPageState extends State<FixPage> {
       deposit: double.tryParse(item['deposit'].toString()) ?? 0,
       remaining: double.tryParse(item['remaining'].toString()) ?? 0,
       notes: item['notes'] ?? "-",
-      terms: terms,
+      terms: SettingsManager.terms,
     );
   }
 
@@ -228,7 +229,9 @@ class _FixPageState extends State<FixPage> {
                               6: FixedColumnWidth(110), // تسليم
                               7: FixedColumnWidth(80), // تكلفة
                               8: FixedColumnWidth(80), // متبقي
-                              9: FixedColumnWidth(260), // زيادة العرض لاستيعاب الأزرار الأربعة
+                              9: FixedColumnWidth(
+                                260,
+                              ), // زيادة العرض لاستيعاب الأزرار الأربعة
                             },
                             defaultVerticalAlignment:
                                 TableCellVerticalAlignment.middle,
@@ -368,7 +371,7 @@ class _FixPageState extends State<FixPage> {
             children: [
               IconButton(
                 icon: const Icon(Icons.print, color: Colors.grey, size: 22),
-                onPressed: () => _reprint(item),
+                onPressed: () => _reprint(context, item),
                 tooltip: "إعادة طباعة",
               ),
               IconButton(

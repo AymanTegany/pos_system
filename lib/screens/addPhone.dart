@@ -2,9 +2,12 @@ import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
 import 'package:pos_system/data/phones_repository.dart';
 import 'package:pos_system/helper.dart';
+import 'package:pos_system/print/printReceipt.dart';
+import 'package:pos_system/print/receipt_settings_page.dart';
+import 'package:pos_system/print/settings_manager.dart';
 import 'package:pos_system/screens/home.dart';
 import 'package:pos_system/services/LabelPrinter.dart';
-import 'package:pos_system/services/printReceipt.dart';
+
 import 'package:pos_system/sqldb.dart';
 
 class Addphone extends StatefulWidget {
@@ -115,7 +118,12 @@ class _AddphoneState extends State<Addphone> {
             IconButton(
               icon: const Icon(Icons.settings),
               onPressed: () {
-                _openTermsDialog(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const ReceiptSettingsPage(),
+                  ),
+                );
               },
             ),
           ],
@@ -465,10 +473,9 @@ class _AddphoneState extends State<Addphone> {
       }
     }
 
-    final terms = await Sqldb().getReceiptTerms();
-
-    // 6. الطباعة
+    // 6. Preview بدل الطباعة
     if (print) {
+      // استخدام كلاس الطباعة المباشر الموجود في printReceipt.dart
       await ReceiptPrinter.printMaintenanceReceipt(
         orderId: orderId,
         selectedBrand: selectedBrand!,
@@ -482,9 +489,10 @@ class _AddphoneState extends State<Addphone> {
         deposit: double.tryParse(deposit.text) ?? 0,
         remaining: remaining,
         notes: notes.text.isEmpty ? "-" : notes.text,
-        terms: terms ?? "",
+        terms: SettingsManager.terms,
       );
 
+      // طباعة الليبل زي ما هي
       await LabelPrinter.printSmallBarcodeAsImage(
         orderId: orderId,
         owner: customerName,

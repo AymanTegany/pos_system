@@ -2,14 +2,17 @@ import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:pos_system/screens/home.dart';
+import 'package:pos_system/print/settings_manager.dart';
 import 'package:pos_system/screens/login_page.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isLinux || Platform.isWindows || Platform.isMacOS) {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   }
+  await SettingsManager.loadSettings();
   runApp(const MyApp());
 }
 
